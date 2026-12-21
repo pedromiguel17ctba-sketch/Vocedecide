@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Você Decide: Brasileirão 2027</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#08211d,#060b1c) fixed;color:#fff;font:16px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:20px 14px 40px}
+h1{text-align:center;margin:0;font-size:28px}h1 span{display:block;color:#ffc61e;font-size:36px}
+.sub{text-align:center;color:#79d9b4;font-weight:700}
+h2{font-size:19px;margin:26px 0 10px}
+.jogo{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-bottom:10px}
+button{font:inherit;font-weight:700;color:#fff;background:#12303a;border:2px solid #24505a;border-radius:12px;padding:14px 6px;cursor:pointer}
+button:disabled{cursor:default;opacity:.75}
+button.meu{border-color:#ffc61e;background:#3a3112;opacity:1}
+button small{display:block;font-weight:400;color:#cfe}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:7px 4px;border-bottom:1px solid #ffffff1a;text-align:center}
+td:nth-child(2),th:nth-child(2){text-align:left}
+.aviso{text-align:center;font-size:13px;color:#aab;margin-top:24px}
+#modo{background:#4a3200;border-radius:10px;padding:10px;font-size:14px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>CAMPEONATO <span>BRASILEIRO</span>2027</h1>
+<p class="sub">Quem decide é a torcida!</p>
+<p id="modo" hidden></p>
+<h2 id="titulo">Carregando…</h2>
+<div id="jogos"></div>
+<h2>Classificação</h2>
+<table><thead><tr><th>#</th><th>Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th>Votos</th></tr></thead><tbody id="tabela"></tbody></table>
+<p class="aviso">Simulação fictícia • resultados imaginários</p>
+</main>
+<script type="module">
+// Configuração do projeto Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyC22AiB7jTJ3LpGnVDpeTTGL7vXXVklPLk",
+  authDomain: "vocedecideoplacar.firebaseapp.com",
+  databaseURL: "https://vocedecideoplacar-default-rtdb.firebaseio.com",
+  projectId: "vocedecideoplacar",
+  storageBucket: "vocedecideoplacar.firebasestorage.app",
+  messagingSenderId: "841849318701",
+  appId: "1:841849318701:web:730796a88bebdeddc777a4"
+};
+
+const TIMES = ["Athletico-PR","Atlético-MG","Bahia","Bragantino","Corinthians","Coritiba","Cruzeiro","Flamengo","Fluminense","Fortaleza","Grêmio","Juventude","Mirassol","Novorizontino","Palmeiras","Santos","São Paulo","Vasco","Vila Nova","Vitória"];
+const TOTAL = 38;
+// turno e returno: 38 rodadas, todos contra todos duas vezes
+const BASE = [15,14,16,8,6,2,3,0,9,13,18,11,5,12,19,1,10,17,4,7];
+const RODADAS = [];
+{
+  const lista = [...BASE];
+  for(let r=0; r<19; r++){
+    RODADAS.push(Array.from({length:10},(_,i) => {
+      const par = [lista[i], lista[19-i]];
+      return r % 2 ? par.reverse() : par;
+    }));
+    lista.splice(1,0,lista.pop());
+  }
+  RODADAS.push(...RODADAS.map(r => r.map(([a,b]) => [b,a])));
+}
+let rodada = 1, votos = {}, meus = {}, votar;
+const $ = id => document.getElementById(id);
+const conta = (r,j,t) => Object.values(votos[r]?.[j] ?? {}).filter(v => v === t).length;
+
+function desenhar(){
+  const fim = rodada > TOTAL;
+  $("titulo").textContent = fim ? "Campeonato encerrado 🏆" : `Rodada ${rodada} de ${TOTAL} — toque para votar`;
+  $("jogos").replaceChildren();
+  if(!fim) RODADAS[rodada-1].forEach((par,j) => {
+    const linha = document.createElement("div"); linha.className = "jogo";
+    par.forEach((t,i) => {
+      const b = document.createElement("button");
+      b.textContent = TIMES[t];
+      const s = document.createElement("small");
+      const meu = meus[`${rodada}-${j}`];
+      s.textContent = meu === undefined ? "votar" : `${conta(rodada,j,t)} voto(s)`;
+      b.append(s);
+      b.disabled = meu !== undefined;
+      if(meu === t) b.className = "meu";
+      b.onclick = () => votar(rodada,j,t);
+      linha.append(b);
+      if(i === 0) linha.append("x");
+    });
+    $("jogos").append(linha);
+  });
+  // só rodadas encerradas contam na tabela
+  const tab = TIMES.map(n => ({n,p:0,j:0,v:0,e:0,d:0,q:0}));
+  for(let r=1; r<Math.min(rodada,TOTAL+1); r++) RODADAS[r-1].forEach(([a,b],j) => {
+    const va = conta(r,j,a), vb = conta(r,j,b);
+    [[a,va,vb],[b,vb,va]].forEach(([t,pro,contra]) => {
+      const x = tab[t]; x.j++; x.q += pro;
+      if(pro > contra){x.v++; x.p += 3} else if(pro === contra){x.e++; x.p++} else x.d++;
+    });
+  });
+  tab.sort((a,b) => b.p-a.p || b.v-a.v || b.q-a.q || a.n.localeCompare(b.n));
+  $("tabela").replaceChildren(...tab.map((x,i) => {
+    const tr = document.createElement("tr");
+    [i+1,x.n,x.p,x.j,x.v,x.e,x.d,x.q].forEach(v => { const td = document.createElement("td"); td.textContent = v; tr.append(td) });
+    return tr;
+  }));
+}
+
+function demo(){
+  $("modo").hidden = false;
+  $("modo").textContent = "MODO TESTE: os votos ficam só neste aparelho.";
+  votar = (r,j,t) => { ((votos[r] ??= {})[j] ??= {}).eu = t; meus[`${r}-${j}`] = t; desenhar() };
+  const bt = document.createElement("button");
+  bt.textContent = "Encerrar rodada (teste)";
+  bt.onclick = () => { rodada++; if(rodada > TOTAL) bt.remove(); desenhar() };
+  $("jogos").after(bt);
+  desenhar();
+}
+
+async function online(){
+  const base = "https://www.gstatic.com/firebasejs/10.12.2/";
+  const [{initializeApp},{getAuth,signInAnonymously},{getDatabase,ref,onValue,set}] = await Promise.all(
+    ["app","auth","database"].map(m => import(`${base}firebase-${m}.js`)));
+  const app = initializeApp(firebaseConfig);
+  const uid = (await signInAnonymously(getAuth(app))).user.uid;
+  const db = getDatabase(app);
+  const atualizar = () => {
+    meus = {};
+    for(const r in votos) for(const j in votos[r]){
+      const v = votos[r][j]?.[uid];
+      if(v !== undefined) meus[`${r}-${j}`] = v;
+    }
+    desenhar();
+  };
+  onValue(ref(db,"rodada"), s => { rodada = s.val() ?? 1; atualizar() });
+  onValue(ref(db,"votos"), s => { votos = s.val() ?? {}; atualizar() });
+  votar = (r,j,t) => set(ref(db,`votos/${r}/${j}/${uid}`),t).catch(() => alert("Não foi possível votar. A rodada pode ter encerrado."));
+}
+
+if(firebaseConfig) online().catch(e => { $("titulo").textContent = "Erro ao conectar. Confira o Firebase."; console.error(e) });
+else demo();
+</script>
+</body>
+</html>
